@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Why bytes after the declared end of a file inside an APK are ignored by Android but readable by the app, how this is used to hide payloads, and how to look for it.">
+  <title>offsecnotes | Hidden data in APK files</title>
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@exampledev/new.css@1.1.2/new.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github.min.css" media="(prefers-color-scheme: light)" data-theme-css="light">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/styles/github-dark.min.css" media="(prefers-color-scheme: dark)" data-theme-css="dark">
+  <link rel="stylesheet" href="/static/style.css">
+  <script>
+    // Theme: saved choice (light/dark) or, if none, the system preference.
+    // Runs before the page is drawn, so there's no flash of the wrong theme.
+    function setTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      document.querySelectorAll("link[data-theme-css]").forEach(function (link) {
+        link.media = link.dataset.themeCss === theme ? "all" : "not all";
+      });
+    }
+    function toggleTheme() {
+      var current = document.documentElement.dataset.theme ||
+        (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+      var next = current === "dark" ? "light" : "dark";
+      setTheme(next);
+      try { localStorage.setItem("theme", next); } catch (e) {}
+    }
+    try { var saved = localStorage.getItem("theme"); if (saved) setTheme(saved); } catch (e) {}
+  </script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/highlight.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.11.1/languages/go.min.js"></script>
+  <script>hljs.highlightAll();</script>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <h1>offsecnotes</h1>
+      <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle light/dark theme" title="Toggle theme"></button>
+    </div>
+    <nav>
+      <a href="/">Home</a> • <a href="/Android/">Android</a> • <a href="/Web/">Web</a> •
+      <a href="/Network/">Network</a> • <a href="/Linux/">Linux</a> •
+      <a href="/Windows/">Windows</a> • <a href="/Misc/">Misc</a>
+    </nav>
+  </header>
+  <h1>Hidden data in APK files</h1>
+  <span>by frankheat</span>
+  <div class="toc"><ul>
+<li><a href="#the-idea" id="toc-the-idea">The idea</a></li>
+<li><a href="#example-androidmanifest.xml" id="toc-example-androidmanifest.xml">Example: AndroidManifest.xml</a></li>
+<li><a href="#it-is-not-about-the-manifest" id="toc-it-is-not-about-the-manifest">It is not about the manifest</a></li>
+<li><a href="#why-analysis-tools-miss-it" id="toc-why-analysis-tools-miss-it">Why analysis tools miss it</a></li>
+<li><a href="#how-to-look-for-it" id="toc-how-to-look-for-it">How to look for it</a>
+<ul>
+<li><a href="#is-there-a-gap-structure" id="toc-is-there-a-gap-structure">Is there a gap? (structure)</a></li>
+<li><a href="#who-reads-it-code" id="toc-who-reads-it-code">Who reads it? (code)</a></li>
+<li><a href="#what-does-it-do-with-it-runtime" id="toc-what-does-it-do-with-it-runtime">What does it do with it? (runtime)</a></li>
+<li><a href="#what-existing-tools-cover" id="toc-what-existing-tools-cover">What existing tools cover</a></li>
+</ul></li>
+</ul></div>
+  <hr>
+<h2 id="the-idea">The idea</h2>
+<p>Many of the files that Android parses inside an APK have a <strong>declared end</strong>: a size written in a header, or an end marker. For several of them, Android reads only up to that point and ignores whatever comes after.</p>
+<p>Those extra bytes are still part of the APK. They are signed with everything else, and the app can read them, because an app can always open its own APK (<code>getApplicationInfo().sourceDir</code>).</p>
+<p>So there is a gap between <strong>what Android parses</strong> and <strong>what the file actually contains</strong>. That gap can hold anything: a configuration, a key, an encrypted DEX that gets loaded at runtime.</p>
+<p>Two ingredients are enough:</p>
+<ol type="1">
+<li>A parser that trusts a declared end.</li>
+<li>An app that reads its own APK.</li>
+</ol>
+<hr />
+<h2 id="example-androidmanifest.xml">Example: AndroidManifest.xml</h2>
+<p>Inside the APK, <code>AndroidManifest.xml</code> is binary XML (AXML). Its header stores the size of the whole document at offset 4. Android parses exactly that many bytes.</p>
+<pre><code>AndroidManifest.xml (entry inside the APK)
+┌──────────────────────────────┬──────────────────┐
+│ AXML document                │ payload          │
+└──────────────────────────────┴──────────────────┘
+^ header: declared size        ^ ignored by Android,
+                                 read by the app</code></pre>
+<ol type="1">
+<li>Append the payload to the manifest, without changing the declared size.</li>
+<li>Rebuild, zipalign and sign the APK as usual. The signature covers the modified manifest, so it is valid.</li>
+<li>At runtime the app reads the manifest entry from its own APK and takes the bytes after the declared size:</li>
+</ol>
+<div class="sourceCode" id="cb2"><pre class="sourceCode java"><code class="sourceCode java"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="cf">try</span> <span class="op">(</span><span class="bu">ZipFile</span> apk <span class="op">=</span> <span class="kw">new</span> <span class="bu">ZipFile</span><span class="op">(</span><span class="fu">getApplicationInfo</span><span class="op">().</span><span class="fu">sourceDir</span><span class="op">))</span> <span class="op">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">// readAll(): helper that reads an InputStream into a byte[]</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="dt">byte</span><span class="op">[]</span> manifest <span class="op">=</span> <span class="fu">readAll</span><span class="op">(</span>apk<span class="op">.</span><span class="fu">getInputStream</span><span class="op">(</span>apk<span class="op">.</span><span class="fu">getEntry</span><span class="op">(</span><span class="st">&quot;AndroidManifest.xml&quot;</span><span class="op">)));</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>    <span class="dt">int</span> declared <span class="op">=</span> <span class="bu">ByteBuffer</span><span class="op">.</span><span class="fu">wrap</span><span class="op">(</span>manifest<span class="op">,</span> <span class="dv">4</span><span class="op">,</span> <span class="dv">4</span><span class="op">).</span><span class="fu">order</span><span class="op">(</span><span class="bu">ByteOrder</span><span class="op">.</span><span class="fu">LITTLE_ENDIAN</span><span class="op">).</span><span class="fu">getInt</span><span class="op">();</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>    <span class="dt">byte</span><span class="op">[]</span> payload <span class="op">=</span> <span class="bu">Arrays</span><span class="op">.</span><span class="fu">copyOfRange</span><span class="op">(</span>manifest<span class="op">,</span> declared<span class="op">,</span> manifest<span class="op">.</span><span class="fu">length</span><span class="op">);</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>    <span class="co">// e.g. new InMemoryDexClassLoader(ByteBuffer.wrap(payload), getClassLoader())</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>The app installs and runs normally. Original write-up [<a href="https://blog.azzahid.com/posts/android-manifest-hide-payload/">↗</a>].</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Check: declared size vs real size</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="fu">unzip</span> <span class="at">-p</span> target.apk AndroidManifest.xml <span class="kw">|</span> <span class="ex">python3</span> <span class="at">-c</span> <span class="st">&#39;</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="st">import sys, struct</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a><span class="st">d = sys.stdin.buffer.read()</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a><span class="st">print(&quot;declared:&quot;, struct.unpack_from(&quot;&lt;I&quot;, d, 4)[0], &quot;actual:&quot;, len(d))&#39;</span></span></code></pre></div>
+<hr />
+<h2 id="it-is-not-about-the-manifest">It is not about the manifest</h2>
+<p>The manifest is just one instance. The same reasoning applies to any file whose parser stops at a declared end, but it has to be checked case by case. On Android 12 and 15 emulators it also worked for:</p>
+<ul>
+<li>a layout (<code>res/layout/*.xml</code>, same binary XML format) and <code>resources.arsc</code></li>
+<li>a PNG, after its <code>IEND</code> chunk</li>
+<li>a native library (<code>.so</code>), extracted at install time</li>
+<li><code>classes.dex</code>, after its declared <code>file_size</code>, on Android 15 only. On Android 12 the runtime checks that size and the app fails to start.</li>
+</ul>
+<p>One detail matters: the extra data must be <strong>ignored cleanly</strong>. In the manifest, random bytes placed <em>between</em> two chunks broke parsing and the install failed. The same bytes wrapped in a well-formed chunk of an unknown type were skipped.</p>
+<hr />
+<h2 id="why-analysis-tools-miss-it">Why analysis tools miss it</h2>
+<p>Tools such as jadx and apktool also trust the declared end. So they show you <strong>what Android sees</strong>: a normal manifest, a normal layout, a normal resource table. With data appended to these files, neither tool gave any hint in its output.</p>
+<p>The data is not hidden by encryption. It is hidden by the <strong>structure of the file</strong>.</p>
+<p>It gets worse when parsers disagree. If Android accepts a file that an analysis tool reads differently, the attacker can hide content <em>from the tool</em> (a <strong>parser differential</strong>). For example, an AXML manifest with an unknown chunk right after its string pool installs fine, but jadx 1.5.6 shows an empty manifest. Real malware abuses this, for example SoumniBot [<a href="https://securelist.com/soumnibot-android-banker-obfuscates-app-manifest/112334/">↗</a>].</p>
+<hr />
+<h2 id="how-to-look-for-it">How to look for it</h2>
+<p>The hidden bytes do not show up in the usual tools, but two things can still be found: the <strong>gap</strong> between the declared end and the real size of a file, and the <strong>code</strong> that reads it. Three questions follow from that.</p>
+<h3 id="is-there-a-gap-structure">Is there a gap? (structure)</h3>
+<p><strong>Measure it.</strong> For every file with a declared end, compare the declared end with the real size. Bytes past the declared end are an anomaly worth investigating. The check from the example works for every binary XML file and for <code>resources.arsc</code>, which store their size at the same offset:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="fu">unzip</span> <span class="at">-p</span> target.apk resources.arsc <span class="kw">|</span> <span class="ex">python3</span> <span class="at">-c</span> <span class="st">&#39;</span></span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="st">import sys, struct</span></span>
+<span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="st">d = sys.stdin.buffer.read()</span></span>
+<span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="st">print(&quot;declared:&quot;, struct.unpack_from(&quot;&lt;I&quot;, d, 4)[0], &quot;actual:&quot;, len(d))&#39;</span></span></code></pre></div>
+<p><strong>Compare parsers.</strong> Different tools parse the same file with different code. If one tool complains and another does not, or two tools show different content, something in the file is unusual. It can be a tool bug, but it deserves a closer look. Read the warnings, don’t skip them:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">aapt2</span> dump badging target.apk   <span class="co"># warnings while parsing the manifest and resources.arsc</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a><span class="ex">apktool</span> d target.apk            <span class="co"># &quot;W:&quot; lines while decoding resources</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a><span class="ex">jadx</span> <span class="at">-d</span> out target.apk          <span class="co"># compare the decoded files with apktool&#39;s</span></span></code></pre></div>
+<blockquote>
+<p><strong>Limit</strong>: you find only what you measure. Each check covers only the formats it knows.</p>
+</blockquote>
+<h3 id="who-reads-it-code">Who reads it? (code)</h3>
+<p>To use the hidden bytes, the app has to open its own APK, and at least the first piece of that code must be in the app’s normal code. If the payload is code, the app also needs to load it at runtime.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">jadx</span> <span class="at">-d</span> out target.apk</span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> <span class="at">-rnE</span> <span class="st">&quot;sourceDir|getPackageCodePath&quot;</span> out/sources                <span class="co"># reads its own APK</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> <span class="at">-rnE</span> <span class="st">&quot;InMemoryDexClassLoader|DexClassLoader&quot;</span> out/sources       <span class="co"># loads code at runtime</span></span></code></pre></div>
+<blockquote>
+<p><strong>Limit</strong>: obfuscation, reflection and native code can hide this code from a simple search.</p>
+</blockquote>
+<h3 id="what-does-it-do-with-it-runtime">What does it do with it? (runtime)</h3>
+<p>At runtime you do not need to know where the payload is hidden or how the code is obfuscated: watch the app while it uses it.</p>
+<p><strong>The app reads its own APK.</strong> This works whatever the payload is, code or data, and the stack trace points to the code that reads it. The hook covers <code>ZipFile</code> (and <code>JarFile</code>, which extends it). Other ways to read the file, such as <code>RandomAccessFile</code> or <code>FileInputStream</code>, need similar hooks.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>Java<span class="op">.</span><span class="fu">perform</span>(() <span class="kw">=&gt;</span> {</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> ZipFile <span class="op">=</span> Java<span class="op">.</span><span class="fu">use</span>(<span class="st">&#39;java.util.zip.ZipFile&#39;</span>)<span class="op">;</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> ActivityThread <span class="op">=</span> Java<span class="op">.</span><span class="fu">use</span>(<span class="st">&#39;android.app.ActivityThread&#39;</span>)<span class="op">;</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> Log <span class="op">=</span> Java<span class="op">.</span><span class="fu">use</span>(<span class="st">&#39;android.util.Log&#39;</span>)<span class="op">;</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> Exception <span class="op">=</span> Java<span class="op">.</span><span class="fu">use</span>(<span class="st">&#39;java.lang.Exception&#39;</span>)<span class="op">;</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>  ZipFile<span class="op">.</span><span class="at">$init</span><span class="op">.</span><span class="at">overloads</span><span class="op">.</span><span class="fu">forEach</span>((overload) <span class="kw">=&gt;</span> {</span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>    overload<span class="op">.</span><span class="at">implementation</span> <span class="op">=</span> <span class="kw">function</span> (<span class="op">...</span>args) {</span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>      <span class="kw">const</span> app <span class="op">=</span> ActivityThread<span class="op">.</span><span class="fu">currentApplication</span>()<span class="op">;</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>      <span class="kw">const</span> path <span class="op">=</span> args[<span class="dv">0</span>]<span class="op">.</span><span class="fu">toString</span>()<span class="op">;</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>      <span class="cf">if</span> (app <span class="op">!==</span> <span class="kw">null</span> <span class="op">&amp;&amp;</span> path <span class="op">===</span> app<span class="op">.</span><span class="fu">getApplicationInfo</span>()<span class="op">.</span><span class="at">sourceDir</span><span class="op">.</span><span class="at">value</span>) {</span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>        <span class="bu">console</span><span class="op">.</span><span class="fu">log</span>(<span class="st">&#39;[*] App opened its own APK: &#39;</span> <span class="op">+</span> path)<span class="op">;</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>        <span class="bu">console</span><span class="op">.</span><span class="fu">log</span>(Log<span class="op">.</span><span class="fu">getStackTraceString</span>(Exception<span class="op">.</span><span class="fu">$new</span>()))<span class="op">;</span></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a>      }</span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a>      <span class="cf">return</span> overload<span class="op">.</span><span class="fu">call</span>(<span class="kw">this</span><span class="op">,</span> <span class="op">...</span>args)<span class="op">;</span></span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a>    }<span class="op">;</span></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a>  })<span class="op">;</span></span>
+<span id="cb7-17"><a href="#cb7-17" aria-hidden="true" tabindex="-1"></a>})<span class="op">;</span></span></code></pre></div>
+<blockquote>
+<p><strong>Note</strong>: One opening can be printed more than once, because the <code>ZipFile</code> constructors call each other. Reading its own APK is not malicious by itself: anti-tampering checks, for example, may do it too. The stack trace tells you which code to analyze.</p>
+</blockquote>
+<p><strong>The app loads code.</strong> If the payload is code, catch it when it is loaded:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode js"><code class="sourceCode javascript"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>Java<span class="op">.</span><span class="fu">perform</span>(() <span class="kw">=&gt;</span> {</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>  <span class="kw">const</span> IMDCL <span class="op">=</span> Java<span class="op">.</span><span class="fu">use</span>(<span class="st">&#39;dalvik.system.InMemoryDexClassLoader&#39;</span>)<span class="op">;</span></span>
+<span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  IMDCL<span class="op">.</span><span class="at">$init</span><span class="op">.</span><span class="fu">overload</span>(<span class="st">&#39;java.nio.ByteBuffer&#39;</span><span class="op">,</span> <span class="st">&#39;java.lang.ClassLoader&#39;</span>)<span class="op">.</span><span class="at">implementation</span> <span class="op">=</span> <span class="kw">function</span> (buf<span class="op">,</span> parent) {</span>
+<span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="bu">console</span><span class="op">.</span><span class="fu">log</span>(<span class="st">&#39;[*] InMemoryDexClassLoader: &#39;</span> <span class="op">+</span> buf<span class="op">.</span><span class="fu">remaining</span>() <span class="op">+</span> <span class="st">&#39; bytes&#39;</span>)<span class="op">;</span></span>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> <span class="kw">this</span><span class="op">.</span><span class="fu">$init</span>(buf<span class="op">,</span> parent)<span class="op">;</span></span>
+<span id="cb8-6"><a href="#cb8-6" aria-hidden="true" tabindex="-1"></a>  }<span class="op">;</span></span>
+<span id="cb8-7"><a href="#cb8-7" aria-hidden="true" tabindex="-1"></a>})<span class="op">;</span></span></code></pre></div>
+<blockquote>
+<p><strong>Note</strong>: This hooks only one constructor. Other constructors and loaders (<code>DexClassLoader</code>, <code>PathClassLoader</code>) need their own hooks.</p>
+</blockquote>
+<blockquote>
+<p><strong>Limit</strong>: you see only the code paths that actually run. These hooks are on Java APIs: native code that opens the APK directly bypasses them.</p>
+</blockquote>
+<h3 id="what-existing-tools-cover">What existing tools cover</h3>
+<p><strong>apkInspector</strong> [<a href="https://github.com/erev0s/apkInspector">↗</a>] is built for this kind of problem. It parses the ZIP and the manifest strictly, without trusting the declared sizes, and reports tampering indicators. In tests (version 1.3.7) it flagged data appended to the manifest and unknown chunks in it. It missed an unknown chunk right after the string pool, and it does not check files other than the manifest.</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install apkInspector</span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">apkInspector</span> <span class="at">-apk</span> target.apk <span class="at">-a</span></span></code></pre></div>
+<p>Tools based on signatures or rules, such as binwalk or APKiD, do not see this. The payload may have no known signature (binwalk 2.3.3 has no DEX signature) or be encrypted, and the anomaly is in the structure of the file, not in its content.</p>
+<p>None of the tested tools flagged all the locations listed in <em>It is not about the manifest</em>.</p>
+  <hr>
+  <footer>
+    <p align="center">
+      <a href="https://github.com/frankheat/offsecnotes">Source code</a> •
+      <a href="https://github.com/frankheat">frankheat</a>
+    </p>
+  </footer>
+</body>
+</html>
