@@ -36,4 +36,5 @@ title: "Android"
     * [Debug application code](Analysis and reversing/debug application code.html)
     * [Analyze native libraries](Analysis and reversing/analyze native libraries.html)
     * [Bypass binary protections](Analysis and reversing/bypass binary protections.html)
+    * [Hidden data in APK files](Analysis and reversing/hidden data in apk.html)
     * [Framework](Analysis and reversing/framework.html)
