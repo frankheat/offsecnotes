@@ -6,7 +6,7 @@
   font-display: swap;
 }
 
-/* Dark is the house style; light follows the system preference or the toggle. */
+/* Dark by default for everyone; light only through the toggle. */
 :root {
   color-scheme: dark;
   --bg: #0c0c0c;
@@ -22,25 +22,6 @@
   --dt: #7fb4ca;
   --st: #98bb6c;
   --at: #d9a066;
-}
-
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme="dark"]) {
-    color-scheme: light;
-    --bg: #fcfcfb;
-    --fg: #3c3c3c;
-    --fg-strong: #111111;
-    --underline: #8a8a8a;
-    --fg-dim: #6b6b6b;
-    --rule: #e3e3e0;
-    --block-bg: #f4f4f2;
-    --toggle-icon: "\263E";
-    --co: #6b6b6b;
-    --kw: #7a3f86;
-    --dt: #275f80;
-    --st: #44702a;
-    --at: #8a561a;
-  }
 }
 
 :root[data-theme="light"] {

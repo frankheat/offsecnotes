@@ -11,11 +11,10 @@ $endif$
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/jetbrains-mono-latin.woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css?v=$css-version$">
   <script>
-    // Theme: saved choice (light/dark) or, if none, the system preference.
+    // Theme: saved choice (light/dark) or, if none, dark.
     // Runs before the page is drawn, so there's no flash of the wrong theme.
     function toggleTheme() {
-      var current = document.documentElement.dataset.theme ||
-        (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+      var current = document.documentElement.dataset.theme || "dark";
       var next = current === "dark" ? "light" : "dark";
       document.documentElement.dataset.theme = next;
       try { localStorage.setItem("theme", next); } catch (e) {}
