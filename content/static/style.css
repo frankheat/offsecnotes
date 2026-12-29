@@ -1,99 +1,419 @@
-/* Theme: light by default, dark from the system preference,
-   or forced by the toggle button (data-theme on <html>). */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url(/static/fonts/jetbrains-mono-latin.woff2) format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Dark is the house style; light follows the system preference or the toggle. */
 :root {
-  color-scheme: light;
-  --link: rgb(21, 101, 192);
-  --block-bg: rgb(224, 226, 236);
-  --block-border: #74777f;
-  --toggle-icon: "☾";
+  color-scheme: dark;
+  --bg: #0c0c0c;
+  --fg: #b4b4b4;
+  --fg-strong: #ebebeb;
+  --underline: #7e7e7e;
+  --fg-dim: #7e7e7e;
+  --rule: #262626;
+  --block-bg: #151515;
+  --toggle-icon: "\2600";
+  --co: #858585;
+  --kw: #c39ac9;
+  --dt: #7fb4ca;
+  --st: #98bb6c;
+  --at: #d9a066;
 }
 
-/* Forced light: also resets new.css colors, which follow the system preference. */
-:root[data-theme="light"] {
-  --nc-tx-1: #000000;
-  --nc-tx-2: #1a1a1a;
-  --nc-bg-1: #ffffff;
-  --nc-bg-2: #f6f8fa;
-  --nc-bg-3: #e5e7eb;
-}
-
-/* Dark: same values twice, for the system preference and for the toggle. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --link: rgb(144, 202, 249);
-    --block-bg: #44474e;
-    --toggle-icon: "☀";
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #fcfcfb;
+    --fg: #3c3c3c;
+    --fg-strong: #111111;
+    --underline: #8a8a8a;
+    --fg-dim: #6b6b6b;
+    --rule: #e3e3e0;
+    --block-bg: #f4f4f2;
+    --toggle-icon: "\263E";
+    --co: #6b6b6b;
+    --kw: #7a3f86;
+    --dt: #275f80;
+    --st: #44702a;
+    --at: #8a561a;
   }
 }
 
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --link: rgb(144, 202, 249);
-  --block-bg: #44474e;
-  --toggle-icon: "☀";
-  --nc-tx-1: #ffffff;
-  --nc-tx-2: #eeeeee;
-  --nc-bg-1: #000000;
-  --nc-bg-2: #111111;
-  --nc-bg-3: #222222;
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #fcfcfb;
+  --fg: #3c3c3c;
+  --fg-strong: #111111;
+  --underline: #8a8a8a;
+  --fg-dim: #6b6b6b;
+  --rule: #e3e3e0;
+  --block-bg: #f4f4f2;
+  --toggle-icon: "\263E";
+  --co: #6b6b6b;
+  --kw: #7a3f86;
+  --dt: #275f80;
+  --st: #44702a;
+  --at: #8a561a;
 }
 
+/* Layout: one column, measure capped at roughly 75 characters. */
 body {
-  font-family: "Liberation Sans", "Liberation Serif", "Liberation Mono", sans-serif;
+  margin: 0;
+  padding: 0 1.5rem 5rem;
+  background: var(--bg);
+  color: var(--fg);
+  font: 16px/1.65 system-ui, -apple-system, "Segoe UI", Roboto, "Liberation Sans", sans-serif;
 }
 
-h1, h2, h3, h4, h5, h6 {
-  border-bottom: unset !important;
+header,
+main,
+footer {
+  max-width: 37rem;
+  margin: 0 auto;
 }
 
-a, a:hover {
-  color: var(--link);
-  text-decoration: none;
+/* Long URLs and identifiers must not push past the measure. */
+main {
+  overflow-wrap: break-word;
 }
 
-a:hover {
-  text-decoration: underline;
+/* Header: title, theme toggle, section nav. */
+header {
+  padding: 2.5rem 0 1.5rem;
 }
 
-pre, code, blockquote {
-  background-color: var(--block-bg);
-}
-
-pre, blockquote {
-  border: 1px solid var(--block-border);
-  border-radius: 12px;
-}
-
-pre {
-  padding: 0;
-}
-
-code {
-  border-radius: 8px;
-}
-
-.hljs {
-  background: unset !important;
-}
-
-/* Theme toggle button, on the same row as the site title */
 .header-top {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
+  gap: 1rem;
 }
 
-.theme-toggle,
-.theme-toggle:hover,
-.theme-toggle:focus {
+.header-top h1 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+header nav {
+  margin-top: 0.75rem;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.8125rem;
+  color: var(--fg-dim);
+}
+
+header nav a {
+  color: var(--fg-dim);
+  text-decoration: none;
+}
+
+header nav a:hover {
+  color: var(--fg-strong);
+}
+
+.theme-toggle {
+  border: 0;
   background: none;
-  color: var(--nc-tx-1);
-  font-size: 1.4rem;
+  cursor: pointer;
+  padding: 0;
+  color: var(--fg-dim);
+  font-size: 1.1rem;
   line-height: 1;
-  padding: 4px;
+}
+
+.theme-toggle:hover {
+  color: var(--fg-strong);
 }
 
 .theme-toggle::before {
   content: var(--toggle-icon);
+}
+
+/* Typography */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: var(--fg-strong);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+main > h1:first-of-type,
+body > h1 {
+  font-size: 1.75rem;
+  margin: 1rem 0 1.75rem;
+}
+
+h2 {
+  font-size: 1.3rem;
+  margin: 2.75rem 0 0.75rem;
+}
+
+h3 {
+  font-size: 1.1rem;
+  margin: 2rem 0 0.5rem;
+}
+
+h4,
+h5,
+h6 {
+  font-size: 1rem;
+  margin: 1.5rem 0 0.5rem;
+}
+
+p,
+ul,
+ol {
+  margin: 0 0 1.1rem;
+}
+
+ul,
+ol {
+  padding-left: 1.4rem;
+}
+
+li {
+  margin-bottom: 0.35rem;
+}
+
+strong {
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--rule);
+  margin: 2.5rem 0;
+}
+
+a {
+  color: var(--fg-strong);
+  text-decoration: underline;
+  text-decoration-color: var(--underline);
+  text-underline-offset: 3px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Table of contents: present but quiet, so it does not fill the first screen. */
+.toc {
+  margin: 0 0 2rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.toc summary {
+  cursor: pointer;
+  color: var(--fg-dim);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+
+.toc ul {
+  margin: 0.75rem 0 0;
+  padding-left: 1.2rem;
+  list-style: none;
+}
+
+.toc ul ul {
+  margin-top: 0.2rem;
+}
+
+.toc li {
+  margin-bottom: 0.2rem;
+}
+
+.toc a {
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.toc a:hover {
+  color: var(--fg-strong);
+  text-decoration: underline;
+}
+
+/* Code */
+code,
+pre,
+kbd,
+samp {
+  font-family: "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+}
+
+code {
+  font-size: 0.85em;
+  background: var(--block-bg);
+  border-radius: 4px;
+  padding: 0.12em 0.35em;
+}
+
+pre {
+  margin: 0 0 1.3rem;
+  padding: 0.9rem 1rem;
+  background: var(--block-bg);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.55;
+}
+
+pre code {
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  font-size: inherit;
+}
+
+/* Pandoc's own highlighting: no JavaScript needed. */
+pre .co {
+  color: var(--co);
+  font-style: italic;
+}
+
+pre .kw,
+pre .cf,
+pre .pp {
+  color: var(--kw);
+}
+
+pre .dt,
+pre .bu {
+  color: var(--dt);
+}
+
+pre .st,
+pre .vs,
+pre .sc,
+pre .ss {
+  color: var(--st);
+}
+
+pre .at,
+pre .ot,
+pre .va,
+pre .dv,
+pre .fl,
+pre .cn {
+  color: var(--at);
+}
+
+pre .fu,
+pre .ex {
+  color: var(--fg-strong);
+}
+
+/* Pandoc marks unknown tokens as errors; they are usually valid, so stay neutral. */
+pre .er,
+pre .al,
+pre .wa {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* Line numbers and anchors that pandoc emits inside code blocks. */
+pre a {
+  text-decoration: none;
+  color: inherit;
+}
+
+/* Callouts */
+blockquote {
+  margin: 0 0 1.3rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--fg-dim);
+  border-radius: 0 6px 6px 0;
+  background: var(--block-bg);
+}
+
+blockquote > :last-child {
+  margin-bottom: 0;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  margin: 0 0 1.3rem;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+}
+
+th,
+td {
+  padding: 0.45rem 0.6rem;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto 1.3rem;
+}
+
+footer {
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 0.8125rem;
+  color: var(--fg-dim);
+  text-align: center;
+}
+
+footer a {
+  color: var(--fg-dim);
+  text-decoration: none;
+}
+
+footer a:hover {
+  color: var(--fg-strong);
+}
+
+@media (max-width: 560px) {
+  body {
+    padding: 0 1rem 3rem;
+    font-size: 15px;
+  }
+
+  header {
+    padding: 1.75rem 0 1rem;
+  }
+
+  /* Wide tables scroll on their own instead of widening the page. */
+  table {
+    display: block;
+    overflow-x: auto;
+  }
+
+  body > h1,
+  main > h1:first-of-type {
+    font-size: 1.5rem;
+  }
 }
