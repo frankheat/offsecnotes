@@ -40,7 +40,7 @@ For security researchers, the list of declared permissions provides a preliminar
 Beyond low-risk operations, Android restricts access to sensitive user data (such as GPS location, file storage, and contacts) and device control features. In the Android source code, these are generally assigned the protection level **Dangerous**.
 Dangerous permissions represent a higher risk to user privacy or device integrity. Because of this, the mechanism for granting them is stricter than Normal permissions.
 
-**The evolution of consent (install-time vs. runtime)** \[[↗](https://developer.android.com/training/permissions/requesting)]
+[**The evolution of consent (install-time vs. runtime)**](https://developer.android.com/training/permissions/requesting)
 
 In older versions of Android (5.1 and below), simply declaring a dangerous permission in the manifest was sufficient. Users accepted all permissions in bulk during installation.
 This changed significantly in Android 6.0 (API level 23). While apps must still declare the permission in the manifest, this alone is no longer sufficient for access. Apps must now request these permissions **dynamically at runtime**.
@@ -55,6 +55,32 @@ From a code perspective, accessing sensitive data requires a two-step process:
 2. **Request Access**: by using `requestPermissions()`. This triggers a system dialog asking the user to Grant or Deny access.
 
 > **Note**: You cannot request a permission dynamically if it has not been declared in the `AndroidManifest.xml`. This constraint enforces transparency; an app cannot hide its intent to access contacts until the moment of the request.
+
+### Special permissions
+
+Some operations are considered too powerful for a simple dialog, for example drawing over other apps (`SYSTEM_ALERT_WINDOW`) or accessing all the files in the shared storage (`MANAGE_EXTERNAL_STORAGE`). They are protected by [special permissions](https://developer.android.com/training/permissions/requesting-special): the app declares the permission in the manifest, but the user must enable it manually in Settings > Apps > Special app access.
+
+In the Android source code they are recognizable by the `appop` flag in the protection level, e.g. [`signature|appop|preinstalled`](https://cs.android.com/android/platform/superproject/+/android-16.0.0_r1:frameworks/base/core/res/AndroidManifest.xml;l=1350-1355).
+
+**What is an app-op?**
+
+[App-ops](https://developer.android.com/reference/android/app/AppOpsManager) (application operations) are a system mechanism that stores, for each app, whether a specific operation is allowed. For special permissions, the switch in Settings changes the state of the corresponding app-op, and this state decides whether the app has access (e.g. [the check for `MANAGE_EXTERNAL_STORAGE`](https://cs.android.com/android/platform/superproject/+/android-16.0.0_r1:frameworks/base/core/java/android/os/Environment.java;l=1521-1543)). The main states are:
+
+- `allow`: the operation is allowed.
+- `ignore` / `deny`: the operation is blocked.
+- `default`: the default behavior applies, usually based on whether the permission is granted.
+
+During testing you can read and change them with adb, without going through Settings:
+
+```bash
+# Show the app-ops of an app
+adb shell appops get <package>
+
+# Enable a special permission
+adb shell appops set --uid <package> MANAGE_EXTERNAL_STORAGE allow
+```
+
+> **Note**: A malicious app cannot change its own app-ops: it has to convince the user to enable the switch.
 
 ### Custom permissions
 
@@ -107,7 +133,7 @@ Imagine a device management app holding the privileged `INSTALL_PACKAGES` permis
 
 1. **Zero-Permission Attack**: If you can write a malicious app requiring no permissions that sends an Intent to `InstallAppActivity` to force an installation, you have found a critical vulnerability.
 2. **High-Permission Attack**: Now, imagine `InstallAppActivity` has a quirk where the attacker needs the `MANAGE_EXTERNAL_STORAGE` permission to successfully pass the file payload.
-    - `MANAGE_EXTERNAL_STORAGE` is a dangerous permission requiring explicit user consent.
+    - `MANAGE_EXTERNAL_STORAGE` is a [special permission](#special-permissions): the user must enable it manually in Settings.
     - However, `INSTALL_PACKAGES` is significantly more powerful.
     - Even though the attacker needs a difficult permission, they are still gaining a capability (silent app installation) that is otherwise impossible to obtain.
 
@@ -115,7 +141,7 @@ When hunting for exposed components, always compare the permissions your exploit
 
 ### Identify valuable targets via permissions
 
-The Android ecosystem contains protection levels beyond Normal and Dangerous, such as internal, system, appop or preinstalled. These are typically reserved for system apps and are unobtainable by standard Play Store applications.
+The Android ecosystem contains protection levels beyond Normal and Dangerous, such as internal, system or preinstalled. These are typically reserved for system apps and are unobtainable by standard Play Store applications. [Special permissions](#special-permissions) are an exception: a standard app can obtain them if the user enables them.
 
 - User Apps (`/data/app`): Standard apps you install.
 - System Apps (`/system`, `/vendor`, `/product`): Privileged apps pre-installed by the OS.
@@ -150,7 +176,7 @@ If the app doesn't mention the protectionLevel in the permission declaration, it
 
 In an app ecosystem, if a secondary app (like a Reader) protects its components using a custom permission defined only in a primary app (like a Camera), a security gap occurs. If a user installs **only** the Reader app, the custom permission is not defined by anyone ([**orphaned permission**](https://developer.android.com/privacy-and-security/risks/custom-permissions)).
 
-An undefined permission has no protection level and [Android does not grant it to any app that requests it](https://cs.android.com/android/platform/superproject/+/android-16.0.0_r1:frameworks/base/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt;l=977-987). So requesting it is not enough: the malicious app must also **define it itself**, choosing `normal` as protection level. At that point the system grants it, and the malicious app can access the sensitive data.
+[Android does not grant an undefined permission to any app that requests it](https://cs.android.com/android/platform/superproject/+/android-16.0.0_r1:frameworks/base/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt;l=977-987), but a malicious app can **define it itself** with `normal` protection level, request it and access the sensitive data.
 
 **The vulnerable code**
 
