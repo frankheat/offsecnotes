@@ -32,11 +32,18 @@ startActivity(intent);
 
 ## Backup
 
+### adb backup
+
 `adb backup` allows you to create a backup of an Android device's data. It can back up app data, system setting, etc.
 
 **Testing**
 
-**Requirement**: `android:allowBackup="true"` in the `AndroidManifest.xml`
+**Requirements** (`AndroidManifest.xml`):
+
+- App with `targetSdkVersion` 30 or lower, or device with Android 11 or lower: `android:allowBackup="true"` (default value if the attribute is missing).
+- App with `targetSdkVersion` 31 or higher on Android 12+: [`android:debuggable="true"`, regardless of `allowBackup`](https://cs.android.com/android/platform/superproject/+/android-16.0.0_r1:frameworks/base/services/backup/java/com/android/server/backup/utils/BackupEligibilityRules.java;l=220-259).
+
+If the app does not meet the requirements, the command does not return an error but the backup is empty.
 
 ```sh
 # Backup one application with its apk
@@ -54,6 +61,26 @@ bu backup <package_name>
 # Restore
 adb shell
 bu restore backup.ab
+```
+
+### Auto Backup
+
+[Auto Backup](https://developer.android.com/identity/data/autobackup) saves the app data to the user's Google Drive. It depends on `android:allowBackup="true"`, **even on Android 12+**. Check whether sensitive files are excluded with `dataExtractionRules` (Android 12+) or `fullBackupContent` (Android 11 and lower).
+
+**Testing**
+
+To see which files are included, use the local transport on a rooted test device:
+
+```sh
+adb root
+# Select the local transport first, so nothing is sent to Google Drive
+adb shell bmgr transport com.android.localtransport/.LocalTransport
+adb shell bmgr enable true
+adb shell bmgr backupnow <package_name>
+
+# Get the backup and list its files
+adb pull /data/data/com.android.localtransport/files/1/_full/<package_name>
+tar -tf <package_name>
 ```
 
 ---
