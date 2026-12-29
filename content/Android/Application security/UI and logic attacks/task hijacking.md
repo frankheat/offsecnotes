@@ -19,13 +19,14 @@ When the back button is pressed on `Bank-Main-Activity`, the user will go to the
 > **Note**:
 >
 > * There are many other scenarios, in this case we focus only on this one. For more details on other scenarios, refer to \[[↗](https://www.youtube.com/watch?v=lLBeoufO_Bc)]. Slides \[[↗](https://www.slideshare.net/slideshow/android-task-hijacking/76515201)].
-> * The only real remediation is update to `android:minSdkVersion="28"`.
+> * The remediation is to update to [`android:minSdkVersion="30"`](https://developer.android.com/privacy-and-security/risks/strandhogg): from Android 11, [the system adds the app UID to the task affinity](https://cs.android.com/android/platform/superproject/+/android-11.0.0_r1:frameworks/base/services/core/java/com/android/server/wm/ActivityRecord.java;l=1656-1670), so two different apps cannot share it. If older versions must be supported, `android:taskAffinity=""` on the activities is a partial mitigation.
 
 **Requirements:**
 
 * The app can be installed on **Android SDK version < 30 (Android 11)**. Check `android:minSdkVersion` is < 30 in `AndroidManifest.xml`
   * This vulnerability is patched from **Android SDK version 30**. \[[↗](https://developer.android.com/privacy-and-security/risks/strandhogg)]
 * `android:launchMode="singleTask"` in `AndroidManifest.xml` (necessary for this scenario)
+  * Without it, the app is still vulnerable: tapping its icon can open the malicious activity directly.
 
 ---
 
