@@ -17,14 +17,14 @@ Example:
 Test with adb:
 
 ```sh
-adb shell am start -n com.example.demo/com.example.demo.MainActivity
+adb shell am start -n com.example.demo/com.example.demo.HiddenActivity
 ```
 
 Test with a custom android application:
 
 ```java
 Intent intent = new Intent();
-intent.setClassName("com.example.myapplication", "com.example.myapplication.SecondActivity");
+intent.setClassName("com.example.demo", "com.example.demo.HiddenActivity");
 startActivity(intent);
 ```
 

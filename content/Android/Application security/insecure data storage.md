@@ -91,9 +91,13 @@ This is the rest of external storage. It's the public space intended for files t
     * Location media: `<EXTERNAL_STORAGE>/Android/media/com.package.name/`
 
 
-### Keychain
+### Android Keystore
 
-Here we can store cryptographic keys like private keys. On most devices, the keychain is protected in hardware by special security chips. It does not store password, but only cryptographic keys.
+The [Android Keystore](https://developer.android.com/privacy-and-security/keystore) stores cryptographic keys. An app can use its own keys but cannot read their value, and it cannot access the keys of other apps. On most devices the keys are protected in hardware by the TEE (an isolated area of the main processor) or by StrongBox (a dedicated security chip).
+
+It does not store passwords, but only cryptographic keys: to protect a password, the app encrypts it with a Keystore key and saves the result in its storage.
+
+> **Note**: An attacker with root, or who can run code inside the app (e.g. with Frida), may still use the keys, even without extracting them.
 
 ---
 
@@ -183,14 +187,14 @@ Java.perform(() => {
 
 ### Logs
 
-On Android, logging APIs like can accidentally expose sensitive data. Logs go to logcat, which since Android 4.1 is accessible only to **system apps** with `READ_LOGS`. However, many pre-installed apps hold this privilege, creating a risk of data leaks. For this reason, directly logging sensitive information to logcat is discouraged. \[[↗](https://developer.android.com/privacy-and-security/risks/log-info-disclosure)]
+On Android, logging APIs like `Log` can accidentally expose sensitive data. Logs go to logcat, which since Android 4.1 is accessible only to **system apps** with `READ_LOGS`. However, many pre-installed apps hold this privilege, creating a risk of data leaks. For this reason, directly logging sensitive information to logcat is discouraged. \[[↗](https://developer.android.com/privacy-and-security/risks/log-info-disclosure)]
 
 ```sh
 # Open the app and then run this command
 adb logcat --pid <PID>
 ```
 
-It is often better to run `adb --clear` beforehand to ensure a cleaner environment.
+It is often better to run `adb logcat --clear` beforehand to ensure a cleaner environment.
 
 ---
 
