@@ -138,7 +138,7 @@ As a researcher, always analyze exported components that return sensitive data. 
 
 ### Forgotten protectionLevel
 
-If the app doesn't mention the protectionLevel in the permission declaration, it will be marked as normal by default and this allows any app to be able to use it.
+If the app doesn't mention the protectionLevel in the permission declaration, it will be [marked as normal by default](https://cs.android.com/android/platform/superproject/+/android-16.0.0_r1:frameworks/base/core/java/com/android/internal/pm/pkg/component/ParsedPermissionUtils.java;l=103-105) and this allows any app to be able to use it.
 
 ```xml
 <permission android:name="com.mycoolcam.USE_COOL_CAMERA" />
@@ -148,7 +148,9 @@ If the app doesn't mention the protectionLevel in the permission declaration, it
 
 **The vulnerability**
 
-In an app ecosystem, if a secondary app (like a Reader) protects its components using a custom permission defined only in a primary app (like a Camera), a security gap occurs. If a user installs **only** the Reader app, the Android system does not know the custom permission requires signature protection. Consequently, the system defaults the protection level to "**normal**," allowing any malicious app to access the sensitive data.
+In an app ecosystem, if a secondary app (like a Reader) protects its components using a custom permission defined only in a primary app (like a Camera), a security gap occurs. If a user installs **only** the Reader app, the custom permission is not defined by anyone ([**orphaned permission**](https://developer.android.com/privacy-and-security/risks/custom-permissions)).
+
+An undefined permission has no protection level and [Android does not grant it to any app that requests it](https://cs.android.com/android/platform/superproject/+/android-16.0.0_r1:frameworks/base/services/permission/java/com/android/server/permission/access/permission/AppIdPermissionPolicy.kt;l=977-987). So requesting it is not enough: the malicious app must also **define it itself**, choosing `normal` as protection level. At that point the system grants it, and the malicious app can access the sensitive data.
 
 **The vulnerable code**
 
@@ -164,7 +166,7 @@ The error lies in the Reader app's manifest, which uses the permission to protec
 
     <application>
         <!-- Because the definition is missing, if the Camera app isn't installed, 
-             this Provider is exposed with 'normal' protection level. -->
+             a malicious app can define the permission and access this Provider. -->
         <provider android:name=".AllUserNotesContentProvider" 
                   android:authorities="com.mycoolreader.notes_provider" 
                   android:exported="true" 
@@ -173,13 +175,27 @@ The error lies in the Reader app's manifest, which uses the permission to protec
 </manifest>
 ```
 
+**The attack**
+
+```xml
+<!-- Manifest of the malicious app -->
+<!-- 1. Define the orphaned permission with a level that is granted automatically -->
+<permission android:name="com.mycoolcam.USE_COOL_CAMERA"
+            android:protectionLevel="normal" />
+
+<!-- 2. Request it -->
+<uses-permission android:name="com.mycoolcam.USE_COOL_CAMERA" />
+```
+
+> **Note**: If the Camera app is already installed, the permission is already defined and the malicious app cannot redefine it: the installation fails with `INSTALL_FAILED_DUPLICATE_PERMISSION`.
+
 **To ensure the protection level remains signature regardless of which apps are installed, you must explicitly declare the permission definition in every app's manifest, not just the primary app.**
 
 ### Typos in permission names
 
 **The vulnerability**
 
-A simple typo between the permission definition and the permission assignment can render security measures useless. If a developer defines a permission with signature protection but misspells the name when assigning it to a component (like an Activity), Android treats the misspelled version as a completely new, undefined permission. Consequently, the system assigns it the default `normal` protection level, allowing any app to request it and access the component.
+A simple typo between the permission definition and the permission assignment can render security measures useless. If a developer defines a permission with signature protection but misspells the name when assigning it to a component (like an Activity), Android treats the misspelled version as a completely new, undefined permission. As in the previous case, nobody defines the misspelled permission, so a malicious app can define it with `normal` protection level, request it and access the component. Here the attack works even if the app that defines the correct permission is installed, because the two names are different.
 
 **The vulnerable code**
 
@@ -193,7 +209,7 @@ The error occurs because the Activity is protected by `...USE_COOL_CAM` (the typ
                 android:protectionLevel="signature" />
 
     <!-- ERROR: Typo in the attribute value ("...CAM" instead of "...CAMERA").
-         The system treats this as a 'normal' permission, exposing the Activity. -->
+         Nobody defines this permission: a malicious app can define it and access the Activity. -->
     <activity android:name=".CoolCamActivity" 
               android:exported="true" 
               android:permission="com.mycoolcam.USE_COOL_CAM">
