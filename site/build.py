@@ -3,6 +3,7 @@
 
 Usage (from anywhere): python3 site/build.py   -> output in _site/
 """
+import hashlib
 import shutil
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -13,6 +14,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 OUT = ROOT / "_site"
 TEMPLATE = ROOT / "site" / "template.html"
+# Changes with the stylesheet, so browsers never pair new pages with a cached old one.
+CSS_VERSION = hashlib.sha256((CONTENT / "static" / "style.css").read_bytes()).hexdigest()[:8]
 BASE_URL = "https://offsecnotes.frankheat.io"
 NO_TOC = {"index.md", "references.md"}
 
@@ -27,7 +30,7 @@ def lastmod(rel):
 def build(rel):
     html = OUT / rel.with_suffix(".html")
     html.parent.mkdir(parents=True, exist_ok=True)
-    cmd = ["pandoc", rel, "-o", html, "--template", TEMPLATE, "--wrap=none",
+    cmd = ["pandoc", rel, "-o", html, "--template", TEMPLATE, "-V", f"css-version={CSS_VERSION}", "--wrap=none",
            "-f", "markdown+lists_without_preceding_blankline"]
     if rel.name not in NO_TOC:
         cmd += ["--toc", "--toc-depth=6"]
