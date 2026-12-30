@@ -13,6 +13,7 @@ title: "Android"
         * [Broadcast receivers](Application security/IPC/broadcast receivers.html)
         * [Content providers](Application security/IPC/content providers.html)
         * [FileProvider](Application security/IPC/file provider.html)
+        * [Untrusted files and URIs](Application security/IPC/untrusted files and uris.html)
         * [Services](Application security/IPC/services.html)
     * User-visible attack surfaces
         * [Home screen app widgets](Application security/User-visible attack surfaces/home screen app widgets.html)
