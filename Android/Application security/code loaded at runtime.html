@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Code loaded at runtime - Android | offsecnotes</title>
+  <link rel="canonical" href="https://offsecnotes.frankheat.io/Android/Application%20security/code%20loaded%20at%20runtime.html">
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/jetbrains-mono-latin.woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v=5d330f8c">
+  <script>
+    // Theme: saved choice (light/dark) or, if none, dark.
+    // Runs before the page is drawn, so there's no flash of the wrong theme.
+    function toggleTheme() {
+      var current = document.documentElement.dataset.theme || "dark";
+      var next = current === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("theme", next); } catch (e) {}
+    }
+    try {
+      var saved = localStorage.getItem("theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div class="site-name">offsecnotes</div>
+      <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle light/dark theme" title="Toggle theme"></button>
+    </div>
+    <nav>
+      <a href="/">home</a> · <a href="/Android/">android</a> · <a href="/Web/">web</a> ·
+      <a href="/Network/">network</a> · <a href="/Linux/">linux</a> ·
+      <a href="/Windows/">windows</a> · <a href="/Misc/">misc</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Code loaded at runtime</h1>
+    <details class="toc" open>
+      <summary>contents</summary>
+<ul>
+<li><a href="#overview" id="toc-overview">Overview</a></li>
+<li><a href="#vulnerabilities" id="toc-vulnerabilities">Vulnerabilities</a>
+<ul>
+<li><a href="#replace-a-dex-file" id="toc-replace-a-dex-file">Replace a DEX file</a></li>
+<li><a href="#replace-a-native-library" id="toc-replace-a-native-library">Replace a native library</a></li>
+<li><a href="#impersonate-the-app-that-contains-the-code" id="toc-impersonate-the-app-that-contains-the-code">Impersonate the app that contains the code</a></li>
+</ul></li>
+</ul>
+    </details>
+<blockquote>
+<p><strong>Note</strong>: this section requires a full understanding of <a href="IPC/untrusted%20files%20and%20uris.html">Untrusted files and URIs</a>.</p>
+</blockquote>
+<h2 id="overview">Overview</h2>
+<p>Normally the code of an app is inside its APK, and Android verifies the signature of the APK when the app is installed. However, an app can also load other code while it’s running, for example a plugin, an update downloaded from a server or a native library.</p>
+<p>The signature of the APK doesn’t cover this code. If we can replace it, our code runs inside the app: it has the same UID, the same permissions and access to all its private files.</p>
+<p>So the question is: <strong>who can write the code that the app will load?</strong> First look for the places where the code is loaded:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">grep</span> <span class="at">-rnE</span> <span class="st">&quot;DexClassLoader|PathClassLoader|System\.load\(|createPackageContext&quot;</span> .</span></code></pre></div>
+<p>Then look at where the file comes from:</p>
+<ul>
+<li><strong>Private directory of the app</strong>: we need another vulnerability that lets us write a file there.</li>
+<li><strong>External storage</strong>: other apps may be able to write there too.</li>
+<li><strong>Downloaded file</strong>: check if the connection can be intercepted and if the app verifies the file before loading it.</li>
+<li><strong>Another app</strong>: check how the app recognizes it. The package name alone proves nothing.</li>
+</ul>
+<hr />
+<h2 id="vulnerabilities">Vulnerabilities</h2>
+<h3 id="replace-a-dex-file">Replace a DEX file</h3>
+<p>Let’s say that the app <code>com.example.victim</code> has the following activity:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode java"><code class="sourceCode java"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span> <span class="kw">class</span> PluginActivity <span class="kw">extends</span> Activity <span class="op">{</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">@Override</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">protected</span> <span class="dt">void</span> <span class="fu">onCreate</span><span class="op">(</span>Bundle bundle<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">super</span><span class="op">.</span><span class="fu">onCreate</span><span class="op">(</span>bundle<span class="op">);</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>        <span class="bu">File</span> file <span class="op">=</span> <span class="kw">new</span> <span class="bu">File</span><span class="op">(</span><span class="fu">getFilesDir</span><span class="op">(),</span> <span class="st">&quot;plugin.jar&quot;</span><span class="op">);</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a>        DexClassLoader loader <span class="op">=</span> <span class="kw">new</span> <span class="fu">DexClassLoader</span><span class="op">(</span>file<span class="op">.</span><span class="fu">getPath</span><span class="op">(),</span> <span class="kw">null</span><span class="op">,</span> <span class="kw">null</span><span class="op">,</span> <span class="fu">getClassLoader</span><span class="op">());</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a>        <span class="cf">try</span> <span class="op">{</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a>            <span class="bu">Class</span><span class="op">&lt;?&gt;</span> plugin <span class="op">=</span> loader<span class="op">.</span><span class="fu">loadClass</span><span class="op">(</span><span class="st">&quot;com.example.plugin.Plugin&quot;</span><span class="op">);</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a>            plugin<span class="op">.</span><span class="fu">getMethod</span><span class="op">(</span><span class="st">&quot;run&quot;</span><span class="op">,</span> <span class="bu">Context</span><span class="op">.</span><span class="fu">class</span><span class="op">).</span><span class="fu">invoke</span><span class="op">(</span><span class="kw">null</span><span class="op">,</span> <span class="kw">this</span><span class="op">);</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">catch</span> <span class="op">(</span>ReflectiveOperationException e<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="kw">new</span> <span class="bu">RuntimeException</span><span class="op">(</span>e<span class="op">);</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>The app loads <code>plugin.jar</code> from its private directory and calls the method <code>run()</code> of the class <code>com.example.plugin.Plugin</code>. The key point is that it doesn’t check the file before loading it. The developer assumes that nobody else can write in that directory, but one vulnerability like a path traversal in a file name is enough.</p>
+<p>The activity doesn’t need to be exported: we only have to replace the file and wait for the app to load it.</p>
+<p>We create a class with the same name and the same method. As a proof, it reads a private file of the victim:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode java"><code class="sourceCode java"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="kw">package</span><span class="im"> com</span><span class="op">.</span><span class="im">example</span><span class="op">.</span><span class="im">plugin</span><span class="op">;</span></span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span> <span class="kw">class</span> Plugin <span class="op">{</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">public</span> <span class="dt">static</span> <span class="dt">void</span> <span class="fu">run</span><span class="op">(</span><span class="bu">Context</span> context<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>        <span class="bu">File</span> file <span class="op">=</span> <span class="kw">new</span> <span class="bu">File</span><span class="op">(</span>context<span class="op">.</span><span class="fu">getFilesDir</span><span class="op">(),</span> <span class="st">&quot;token.txt&quot;</span><span class="op">);</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>        <span class="cf">try</span> <span class="op">(</span><span class="bu">BufferedReader</span> reader <span class="op">=</span> <span class="kw">new</span> <span class="bu">BufferedReader</span><span class="op">(</span><span class="kw">new</span> <span class="bu">FileReader</span><span class="op">(</span>file<span class="op">)))</span> <span class="op">{</span></span>
+<span id="cb3-7"><a href="#cb3-7" aria-hidden="true" tabindex="-1"></a>            Log<span class="op">.</span><span class="fu">d</span><span class="op">(</span><span class="st">&quot;Attacker&quot;</span><span class="op">,</span> <span class="st">&quot;UID &quot;</span> <span class="op">+</span> <span class="bu">Process</span><span class="op">.</span><span class="fu">myUid</span><span class="op">()</span> <span class="op">+</span> <span class="st">&quot;, token: &quot;</span> <span class="op">+</span> reader<span class="op">.</span><span class="fu">readLine</span><span class="op">());</span></span>
+<span id="cb3-8"><a href="#cb3-8" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">catch</span> <span class="op">(</span><span class="bu">IOException</span> e<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb3-9"><a href="#cb3-9" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="kw">new</span> <span class="bu">RuntimeException</span><span class="op">(</span>e<span class="op">);</span></span>
+<span id="cb3-10"><a href="#cb3-10" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb3-11"><a href="#cb3-11" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb3-12"><a href="#cb3-12" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p>Then we compile it in the DEX format. <code>android.jar</code> is in the <code>platforms</code> directory of the Android SDK, <code>d8</code> in <code>build-tools</code>:</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">javac</span> <span class="at">-source</span> 8 <span class="at">-target</span> 8 <span class="at">-cp</span> android.jar <span class="at">-d</span> classes Plugin.java</span>
+<span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="ex">d8</span> <span class="at">--lib</span> android.jar <span class="at">--output</span> plugin.jar classes/com/example/plugin/Plugin.class</span></code></pre></div>
+<p>Now we overwrite <code>/data/data/com.example.victim/files/plugin.jar</code> with our file. The next time the app loads the plugin, it runs our code.</p>
+<p><strong>Requirements:</strong></p>
+<ul>
+<li>The app has <code>targetSdkVersion</code> &lt; 34 or it’s installed on Android 13 or lower. In the other cases, <a href="https://developer.android.com/about/versions/14/behavior-changes-14#safer-dynamic-code-loading">Android refuses to load a DEX file that is writable</a>, and the file we have just written is writable.
+<ul>
+<li>Look at when the app calls <code>setReadOnly()</code>. If it does it just before loading the file, instead of when it creates it, our file becomes read-only too and Android loads it.</li>
+</ul></li>
+</ul>
+<h3 id="replace-a-native-library">Replace a native library</h3>
+<p>The same problem exists with native libraries:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode java"><code class="sourceCode java"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span> <span class="kw">class</span> CodecActivity <span class="kw">extends</span> Activity <span class="op">{</span></span>
+<span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">@Override</span></span>
+<span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">protected</span> <span class="dt">void</span> <span class="fu">onCreate</span><span class="op">(</span>Bundle bundle<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">super</span><span class="op">.</span><span class="fu">onCreate</span><span class="op">(</span>bundle<span class="op">);</span></span>
+<span id="cb5-5"><a href="#cb5-5" aria-hidden="true" tabindex="-1"></a>        <span class="bu">File</span> file <span class="op">=</span> <span class="kw">new</span> <span class="bu">File</span><span class="op">(</span><span class="fu">getFilesDir</span><span class="op">(),</span> <span class="st">&quot;libcodec.so&quot;</span><span class="op">);</span></span>
+<span id="cb5-6"><a href="#cb5-6" aria-hidden="true" tabindex="-1"></a>        <span class="bu">System</span><span class="op">.</span><span class="fu">load</span><span class="op">(</span>file<span class="op">.</span><span class="fu">getPath</span><span class="op">());</span></span>
+<span id="cb5-7"><a href="#cb5-7" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb5-8"><a href="#cb5-8" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><code>System.load()</code> receives the full path of the library, so it can load a file outside the APK. In this case we don’t need to know the functions that the app will call: <code>JNI_OnLoad</code> is executed as soon as the library is loaded.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode c"><code class="sourceCode c"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;jni.h&gt;</span></span>
+<span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;unistd.h&gt;</span></span>
+<span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a><span class="pp">#include </span><span class="im">&lt;android/log.h&gt;</span></span>
+<span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb6-5"><a href="#cb6-5" aria-hidden="true" tabindex="-1"></a>JNIEXPORT jint JNI_OnLoad<span class="op">(</span>JavaVM <span class="op">*</span>vm<span class="op">,</span> <span class="dt">void</span> <span class="op">*</span>reserved<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb6-6"><a href="#cb6-6" aria-hidden="true" tabindex="-1"></a>    __android_log_print<span class="op">(</span>ANDROID_LOG_DEBUG<span class="op">,</span> <span class="st">&quot;Attacker&quot;</span><span class="op">,</span> <span class="st">&quot;UID </span><span class="sc">%d</span><span class="st">&quot;</span><span class="op">,</span> getuid<span class="op">());</span></span>
+<span id="cb6-7"><a href="#cb6-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">return</span> JNI_VERSION_1_6<span class="op">;</span></span>
+<span id="cb6-8"><a href="#cb6-8" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<blockquote>
+<p><strong>Note</strong>: the library must be compiled for the architecture of the device. You can check it with <code>adb shell getprop ro.product.cpu.abi</code>.</p>
+</blockquote>
+<p><strong>Requirements:</strong></p>
+<ul>
+<li>The app has <code>targetSdkVersion</code> &lt; 37 or it’s installed on Android 16 or lower. The protection of the previous case was <a href="https://developer.android.com/about/versions/17/behavior-changes-17">extended to native libraries only with Android 17</a>. So an app with <code>targetSdkVersion</code> 34, 35 or 36 is protected against the replacement of a DEX file, but not of a <code>.so</code> file.</li>
+</ul>
+<h3 id="impersonate-the-app-that-contains-the-code">Impersonate the app that contains the code</h3>
+<p>Some apps are divided into several APKs: the main app and one or more plugins that the user can install separately. Let’s say that <code>com.example.victim</code> loads its plugin in this way:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode java"><code class="sourceCode java"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span> <span class="kw">class</span> ExternalPluginActivity <span class="kw">extends</span> Activity <span class="op">{</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="at">@Override</span></span>
+<span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    <span class="kw">protected</span> <span class="dt">void</span> <span class="fu">onCreate</span><span class="op">(</span>Bundle bundle<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>        <span class="kw">super</span><span class="op">.</span><span class="fu">onCreate</span><span class="op">(</span>bundle<span class="op">);</span></span>
+<span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>        <span class="cf">try</span> <span class="op">{</span></span>
+<span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a>            <span class="bu">Context</span> context <span class="op">=</span> <span class="fu">createPackageContext</span><span class="op">(</span><span class="st">&quot;com.example.victim.plugin&quot;</span><span class="op">,</span></span>
+<span id="cb7-7"><a href="#cb7-7" aria-hidden="true" tabindex="-1"></a>                    <span class="bu">Context</span><span class="op">.</span><span class="fu">CONTEXT_INCLUDE_CODE</span> <span class="op">|</span> <span class="bu">Context</span><span class="op">.</span><span class="fu">CONTEXT_IGNORE_SECURITY</span><span class="op">);</span></span>
+<span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a>            <span class="bu">Class</span><span class="op">&lt;?&gt;</span> plugin <span class="op">=</span> context<span class="op">.</span><span class="fu">getClassLoader</span><span class="op">().</span><span class="fu">loadClass</span><span class="op">(</span><span class="st">&quot;com.example.plugin.Plugin&quot;</span><span class="op">);</span></span>
+<span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a>            plugin<span class="op">.</span><span class="fu">getMethod</span><span class="op">(</span><span class="st">&quot;run&quot;</span><span class="op">,</span> <span class="bu">Context</span><span class="op">.</span><span class="fu">class</span><span class="op">).</span><span class="fu">invoke</span><span class="op">(</span><span class="kw">null</span><span class="op">,</span> <span class="kw">this</span><span class="op">);</span></span>
+<span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">catch</span> <span class="op">(</span>PackageManager<span class="op">.</span><span class="fu">NameNotFoundException</span> e<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>            <span class="co">// The plugin is not installed</span></span>
+<span id="cb7-12"><a href="#cb7-12" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span> <span class="cf">catch</span> <span class="op">(</span>ReflectiveOperationException e<span class="op">)</span> <span class="op">{</span></span>
+<span id="cb7-13"><a href="#cb7-13" aria-hidden="true" tabindex="-1"></a>            <span class="cf">throw</span> <span class="kw">new</span> <span class="bu">RuntimeException</span><span class="op">(</span>e<span class="op">);</span></span>
+<span id="cb7-14"><a href="#cb7-14" aria-hidden="true" tabindex="-1"></a>        <span class="op">}</span></span>
+<span id="cb7-15"><a href="#cb7-15" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb7-16"><a href="#cb7-16" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+<p><code>createPackageContext()</code> gives access to another installed app. The two flags are important:</p>
+<ul>
+<li><code>CONTEXT_INCLUDE_CODE</code>: the code of the other app can be loaded.</li>
+<li><code>CONTEXT_IGNORE_SECURITY</code>: it’s loaded even if the other app is signed by a different developer. Without it, Android throws a <code>SecurityException</code>.</li>
+</ul>
+<p>The app recognizes the plugin only by its package name. If the real plugin is not installed on the device, we can create an app with the package name <code>com.example.victim.plugin</code> and put our <code>Plugin</code> class inside it. In this case we don’t need to write any file.</p>
+<p>If we don’t know which class the app loads, we can use <code>android:appComponentFactory</code>. It’s a class that Android creates together with the class loader, so our code runs as soon as the victim calls <code>getClassLoader()</code>:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode xml"><code class="sourceCode xml"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>&lt;<span class="kw">application</span><span class="ot"> android:appComponentFactory=</span><span class="st">&quot;com.example.plugin.Factory&quot;</span>&gt;</span>
+<span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>&lt;/<span class="kw">application</span>&gt;</span></code></pre></div>
+<div class="sourceCode" id="cb9"><pre class="sourceCode java"><code class="sourceCode java"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="kw">package</span><span class="im"> com</span><span class="op">.</span><span class="im">example</span><span class="op">.</span><span class="im">plugin</span><span class="op">;</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="kw">public</span> <span class="kw">class</span> Factory <span class="kw">extends</span> AppComponentFactory <span class="op">{</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>    <span class="kw">public</span> <span class="fu">Factory</span><span class="op">()</span> <span class="op">{</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>        Log<span class="op">.</span><span class="fu">d</span><span class="op">(</span><span class="st">&quot;Attacker&quot;</span><span class="op">,</span> <span class="st">&quot;Factory, UID &quot;</span> <span class="op">+</span> <span class="bu">Process</span><span class="op">.</span><span class="fu">myUid</span><span class="op">());</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>    <span class="op">}</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="op">}</span></span></code></pre></div>
+  </main>
+  <footer>
+    <a href="https://github.com/frankheat/offsecnotes">source</a> ·
+    <a href="https://github.com/frankheat">frankheat</a>
+  </footer>
+</body>
+</html>

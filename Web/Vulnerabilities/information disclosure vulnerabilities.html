@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn how to identify and exploit information disclosure vulnerabilities in web applications through techniques like fuzzing, error analysis, backup file inspection, and insecure configurations.">
+  <title>Information disclosure - Web | offsecnotes</title>
+  <link rel="canonical" href="https://offsecnotes.frankheat.io/Web/Vulnerabilities/information%20disclosure%20vulnerabilities.html">
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/jetbrains-mono-latin.woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v=5d330f8c">
+  <script>
+    // Theme: saved choice (light/dark) or, if none, dark.
+    // Runs before the page is drawn, so there's no flash of the wrong theme.
+    function toggleTheme() {
+      var current = document.documentElement.dataset.theme || "dark";
+      var next = current === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("theme", next); } catch (e) {}
+    }
+    try {
+      var saved = localStorage.getItem("theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div class="site-name">offsecnotes</div>
+      <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle light/dark theme" title="Toggle theme"></button>
+    </div>
+    <nav>
+      <a href="/">home</a> · <a href="/Android/">android</a> · <a href="/Web/">web</a> ·
+      <a href="/Network/">network</a> · <a href="/Linux/">linux</a> ·
+      <a href="/Windows/">windows</a> · <a href="/Misc/">misc</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Information disclosure</h1>
+    <details class="toc" open>
+      <summary>contents</summary>
+<ul>
+<li><a href="#fuzzing" id="toc-fuzzing">Fuzzing</a></li>
+<li><a href="#common-sources-of-information-disclosure" id="toc-common-sources-of-information-disclosure">Common sources of information disclosure</a></li>
+</ul>
+    </details>
+<h2 id="fuzzing">Fuzzing</h2>
+<ul>
+<li>Add payload positions to parameters and use pre-built wordlists of fuzz strings to test a high volume of different inputs in quick succession.</li>
+<li>Use grep matching rules to quickly identify occurrences of keywords, such as error, invalid, SELECT, SQL, and so on.</li>
+</ul>
+<hr />
+<h2 id="common-sources-of-information-disclosure">Common sources of information disclosure</h2>
+<ul>
+<li>Files for web crawlers
+<ul>
+<li><code>/robots.txt</code></li>
+<li><code>/sitemap.xml</code></li>
+</ul></li>
+<li>Developer comments</li>
+<li>Error messages
+<ul>
+<li>These can provide information about different technologies -&gt; documented exploits</li>
+<li>Check whether there are any configuration errors or dangerous default settings that you may be able to exploit</li>
+</ul></li>
+<li>Debugging data
+<ul>
+<li>Debugging information may sometimes be logged in a separate file</li>
+</ul></li>
+<li>User account pages
+<ul>
+<li>Example: via IDOR</li>
+</ul></li>
+<li>Source code disclosure via backup files
+<ul>
+<li>Text editors often generate temporary backup files while the original file is being edited
+<ul>
+<li>appending a tilde (<code>~</code>) to the filename</li>
+<li><code>/upload/code.php~</code>, <code>/upload/~code.php</code></li>
+<li>adding a different file extension</li>
+</ul></li>
+</ul></li>
+<li>Information disclosure due to insecure configuration
+<ul>
+<li>Example <code>HTTP TRACE</code>. This can sometimes lead to disclosing information, like internal authentication headers added by reverse proxies.</li>
+</ul></li>
+<li>Version control history
+<ul>
+<li>Browsing to <code>/.git</code></li>
+</ul></li>
+</ul>
+  </main>
+  <footer>
+    <a href="https://github.com/frankheat/offsecnotes">source</a> ·
+    <a href="https://github.com/frankheat">frankheat</a>
+  </footer>
+</body>
+</html>

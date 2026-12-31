@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Learn about various techniques and methods for privilege escalation on Windows systems, including UAC bypass, credential dumping and more, with detailed notes and code examples.">
+  <title>Windows essentials | offsecnotes</title>
+  <link rel="canonical" href="https://offsecnotes.frankheat.io/Windows/windows%20essentials.html">
+  <link rel="icon" type="image/png" href="/static/favicon.png">
+  <link rel="preload" as="font" type="font/woff2" href="/static/fonts/jetbrains-mono-latin.woff2" crossorigin>
+  <link rel="stylesheet" href="/static/style.css?v=5d330f8c">
+  <script>
+    // Theme: saved choice (light/dark) or, if none, dark.
+    // Runs before the page is drawn, so there's no flash of the wrong theme.
+    function toggleTheme() {
+      var current = document.documentElement.dataset.theme || "dark";
+      var next = current === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try { localStorage.setItem("theme", next); } catch (e) {}
+    }
+    try {
+      var saved = localStorage.getItem("theme");
+      if (saved) document.documentElement.dataset.theme = saved;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <header>
+    <div class="header-top">
+      <div class="site-name">offsecnotes</div>
+      <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle light/dark theme" title="Toggle theme"></button>
+    </div>
+    <nav>
+      <a href="/">home</a> · <a href="/Android/">android</a> · <a href="/Web/">web</a> ·
+      <a href="/Network/">network</a> · <a href="/Linux/">linux</a> ·
+      <a href="/Windows/">windows</a> · <a href="/Misc/">misc</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Windows essentials</h1>
+    <details class="toc" open>
+      <summary>contents</summary>
+<ul>
+<li><a href="#types-of-users-in-windows" id="toc-types-of-users-in-windows">Types of users in Windows</a></li>
+</ul>
+    </details>
+<h2 id="types-of-users-in-windows">Types of users in Windows</h2>
+<p><strong>1. Local User Accounts</strong></p>
+<ul>
+<li>Created and managed on the local machine.</li>
+<li>Stored in the <strong>SAM</strong> database.</li>
+<li>Use <code>net user</code> or <code>Computer Management &gt; Local Users and Groups</code> to manage.</li>
+</ul>
+<p>Examples: <code>Administrator</code>, <code>Guest</code>, <code>User123</code></p>
+<p>Use: For standalone PCs or services that don’t need domain access.</p>
+<p><strong>Built-in Accounts</strong>: Predefined by Windows for system use.</p>
+<table>
+<thead>
+<tr class="header">
+<th><strong>Account</strong></th>
+<th><strong>Description</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>Administrator</td>
+<td>Highest privilege local user</td>
+</tr>
+<tr class="even">
+<td>Guest</td>
+<td>Very limited access</td>
+</tr>
+<tr class="odd">
+<td>DefaultAccount</td>
+<td>Used during OOBE (first setup); usually disabled</td>
+</tr>
+<tr class="even">
+<td>WDAGUtilityAccount</td>
+<td>Used in Windows Defender Application Guard</td>
+</tr>
+</tbody>
+</table>
+<p><strong>2. Domain User Accounts</strong></p>
+<ul>
+<li>Managed by Active Directory (on a Windows domain).</li>
+<li>Authenticated by domain controllers, not local machines.</li>
+</ul>
+<p>Format: <code>DOMAIN\Username</code></p>
+<p><strong>3. Service Accounts</strong></p>
+<p>These accounts run services, not user sessions.</p>
+<ul>
+<li><ol type="a">
+<li>System Accounts</li>
+</ol></li>
+</ul>
+<table>
+<colgroup>
+<col style="width: 50%" />
+<col style="width: 50%" />
+</colgroup>
+<thead>
+<tr class="header">
+<th>Account</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>LocalSystem (NT AUTHORITY)</td>
+<td>Full privileges on the machine</td>
+</tr>
+<tr class="even">
+<td>NetworkService (NT AUTHORITY)</td>
+<td>Limited local, network access</td>
+</tr>
+<tr class="odd">
+<td>LocalService (NT AUTHORITY)</td>
+<td>Limited privileges, no network identity</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><ol start="2" type="a">
+<li>Virtual Service Accounts</li>
+</ol></li>
+<li><ol start="3" type="a">
+<li>Group Managed Service Accounts (gMSA)</li>
+</ol></li>
+</ul>
+  </main>
+  <footer>
+    <a href="https://github.com/frankheat/offsecnotes">source</a> ·
+    <a href="https://github.com/frankheat">frankheat</a>
+  </footer>
+</body>
+</html>
