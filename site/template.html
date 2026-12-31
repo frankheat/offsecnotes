@@ -6,7 +6,8 @@
 $if(description)$
   <meta name="description" content="$description$">
 $endif$
-  <title>offsecnotes$if(title)$ | $title$$endif$</title>
+  <title>$if(title)$$title$$if(section)$ - $section$$endif$ | $endif$offsecnotes</title>
+  <link rel="canonical" href="$canonical$">
   <link rel="icon" type="image/png" href="/static/favicon.png">
   <link rel="preload" as="font" type="font/woff2" href="/static/fonts/jetbrains-mono-latin.woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css?v=$css-version$">
@@ -28,7 +29,11 @@ $endif$
 <body>
   <header>
     <div class="header-top">
-      <h1>offsecnotes</h1>
+$if(title)$
+      <div class="site-name">offsecnotes</div>
+$else$
+      <h1 class="site-name">offsecnotes</h1>
+$endif$
       <button class="theme-toggle" onclick="toggleTheme()" aria-label="Toggle light/dark theme" title="Toggle theme"></button>
     </div>
     <nav>
