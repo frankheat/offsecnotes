@@ -26,6 +26,7 @@ title: "Android"
     * [Deep link misconfiguration](Application security/deep link misconfiguration.html)
     * [Insecure data storage](Application security/insecure data storage.html)
     * [Code loaded at runtime](Application security/code loaded at runtime.html)
+    * [Cryptography and Keystore](Application security/cryptography and keystore.html)
 * Dynamic instrumentation with Frida
     * [Installation and commands](Dynamic instrumentation with Frida/installation and commands.html)
     * [Frida trace](Dynamic instrumentation with Frida/frida trace.html)

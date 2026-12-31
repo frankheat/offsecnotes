@@ -91,14 +91,6 @@ This is the rest of external storage. It's the public space intended for files t
     * Location media: `<EXTERNAL_STORAGE>/Android/media/com.package.name/`
 
 
-### Android Keystore
-
-The [Android Keystore](https://developer.android.com/privacy-and-security/keystore) stores cryptographic keys. An app can use its own keys but cannot read their value, and it cannot access the keys of other apps. On most devices the keys are protected in hardware by the TEE (an isolated area of the main processor) or by StrongBox (a dedicated security chip).
-
-It does not store passwords, but only cryptographic keys: to protect a password, the app encrypts it with a Keystore key and saves the result in its storage.
-
-> **Note**: An attacker with root, or who can run code inside the app (e.g. with Frida), may still use the keys, even without extracting them.
-
 ---
 
 ## Test
